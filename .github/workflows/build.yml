@@ -2,7 +2,7 @@ name: Build patched Talos
 on:
   push:
     branches: [main]
-    paths: ['versions.env', 'patches/**', 'scripts/prepare.py', 'scripts/ceph_patch.py', '.github/workflows/build.yml']
+    paths: ['versions.env', 'patches/**', 'scripts/prepare.py', 'scripts/ceph_patch.py', 'scripts/talos_tools.py', '.github/workflows/build.yml']
   workflow_dispatch:
 permissions:
   contents: read
