@@ -9,11 +9,19 @@ on:
         description: Full commit SHA of a successful build
         type: string
         required: true
+      publish:
+        description: Promote and publish the release
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       build_sha:
         description: Full commit SHA of a successful build
         required: true
+      publish:
+        description: Promote and publish the release; clear to only build and verify
+        type: boolean
+        default: true
 permissions:
   contents: write
   packages: write
@@ -41,6 +49,7 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY}/installer:${tag}"
           echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
           echo "INSTALLER_IMAGE=$image" >> "$GITHUB_ENV"
+          echo "IMAGER_IMAGE=ghcr.io/${GITHUB_REPOSITORY}/imager:${tag}" >> "$GITHUB_ENV"
           docker pull "$image"
           mkdir -p release
           docker inspect --format '{{index .RepoDigests 0}}' "$image" > release/installer-image.txt
@@ -55,10 +64,33 @@ jobs:
           source /tmp/build-versions.env
           sudo env KERNEL_RELEASE="$KERNEL_RELEASE" bash check.sh | tee ../release/verification.txt
           cp kernel.config ../release/kernel.config
+      - name: Build ISO and PXE boot files with the build's imager
+        run: |
+          # The imager names its own output; each kind gets a directory so the
+          # single file in it can be published under a fixed name.
+          generate() {
+            mkdir -p "boot/$1"
+            docker run --rm -v "$PWD/boot/$1:/out" "$IMAGER_IMAGE" iso --arch amd64 --output-kind "$1"
+            files=(boot/"$1"/*)
+            [ "${#files[@]}" -eq 1 ]
+            [ -s "${files[0]}" ]
+            sudo install -m 0644 -o "$(id -u)" -g "$(id -g)" "${files[0]}" "release/$2"
+          }
+          generate iso metal-amd64.iso
+          generate kernel vmlinuz-amd64
+          generate initramfs initramfs-amd64.xz
+          generate cmdline cmdline-metal-amd64
+          ls -l release
+      - name: Verify ISO and PXE boot files against the verified installer
+        run: |
+          sudo apt-get install -y --no-install-recommends xorriso mtools
+          cd verification
+          python3 -B boot_assets.py ../release | tee -a ../release/verification.txt
       - name: Promote verified current build to stable and latest
+        if: ${{ inputs.publish }}
         run: |
           git fetch --depth=1 origin main
-          if git diff --quiet "$BUILD_SHA" origin/main -- versions.env patches scripts/prepare.py scripts/ceph_patch.py .github/workflows/build.yml; then
+          if git diff --quiet "$BUILD_SHA" origin/main -- versions.env patches scripts/prepare.py scripts/ceph_patch.py scripts/talos_tools.py .github/workflows/build.yml; then
             for alias in stable latest; do
               docker tag "$INSTALLER_IMAGE" "ghcr.io/${GITHUB_REPOSITORY}/installer:$alias"
               docker push "ghcr.io/${GITHUB_REPOSITORY}/installer:$alias"
@@ -67,11 +99,14 @@ jobs:
           else
             echo 'Build inputs have advanced; preserved existing stable/latest aliases.' >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Publish downloadable installer and verification report
+      - name: Publish downloadable installer, boot files and verification report
+        if: ${{ inputs.publish }}
         run: |
           source /tmp/build-versions.env
           docker save "$INSTALLER_IMAGE" -o release/installer-amd64.tar
-          (cd release && sha256sum installer-amd64.tar > SHA256SUMS)
+          boot=(metal-amd64.iso vmlinuz-amd64 initramfs-amd64.xz cmdline-metal-amd64)
+          (cd release && sha256sum installer-amd64.tar "${boot[@]}" > SHA256SUMS)
+          assets=(installer-amd64.tar "${boot[@]}" SHA256SUMS installer-image.txt verification.txt kernel.config)
           {
             echo "Talos ${TALOS_VERSION} with Linux ${KERNEL_RELEASE}."
             echo
@@ -81,13 +116,23 @@ jobs:
             echo "Deploy using the digest in installer-image.txt. Load the archive with docker load -i installer-amd64.tar."
             echo "The archive contains no cluster configuration or credentials."
             echo
+            echo "metal-amd64.iso boots new machines. vmlinuz-amd64 and initramfs-amd64.xz are for PXE, with the kernel arguments in cmdline-metal-amd64."
+            echo "All of them carry the same kernel and initramfs as the verified installer."
+            echo "Booting them does not choose what gets installed to disk: set machine.install.image to the digest in installer-image.txt, or the node installs the stock Talos kernel."
+            echo
             echo "Known limitation: duplicate static CephFS PVs can leave staging mounts behind (Kubernetes #105323). See the repository README."
           } > release/notes.md
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" release/installer-amd64.tar release/SHA256SUMS release/installer-image.txt release/verification.txt release/kernel.config --clobber
+            gh release upload "$RELEASE_TAG" "${assets[@]/#/release/}" --clobber
+            gh release edit "$RELEASE_TAG" --notes-file release/notes.md
           else
-            gh release create "$RELEASE_TAG" --target "$BUILD_SHA" --title "Talos $RELEASE_TAG" --notes-file release/notes.md \
-              release/installer-amd64.tar release/SHA256SUMS release/installer-image.txt release/verification.txt release/kernel.config
+            gh release create "$RELEASE_TAG" --target "$BUILD_SHA" --title "Talos $RELEASE_TAG" --notes-file release/notes.md "${assets[@]/#/release/}"
           fi
           cat release/verification.txt >> "$GITHUB_STEP_SUMMARY"
           cat release/installer-image.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Report the unpublished verification
+        if: ${{ !inputs.publish }}
+        run: |
+          (cd release && sha256sum metal-amd64.iso vmlinuz-amd64 initramfs-amd64.xz cmdline-metal-amd64)
+          cat release/cmdline-metal-amd64; echo
+          { echo 'Verified without publishing.'; cat release/verification.txt; } >> "$GITHUB_STEP_SUMMARY"
