@@ -19,6 +19,14 @@ module is included in the initramfs with the standard Talos DRM dependencies
 and the matching upstream i915 firmware. Do not add the stock i915 extension:
 its module is signed by a different kernel-build key.
 
+Talos releases up to v1.14.7 pin a `dis-vulncheck` tool version that depends on
+`github.com/ONSdigital/dp-mocking`, a Go module that has since been deleted, so
+their `go mod download` fails on a fresh builder. The automation applies the
+upstream fix (siderolabs/talos 72085fb) to the pinned source: it moves
+`dis-vulncheck` to the fixed version and drops the ONSdigital requirements. It
+does nothing once a release already contains the fix and stops for review on a
+pin it does not recognise.
+
 The current target Talos release and kernel are pinned in `versions.env`, which
 the tracker updates as new stable releases appear.
 The workflow requires no personal access token and receives no cluster secrets.

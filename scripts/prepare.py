@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 from ceph_patch import prepare as prepare_ceph
+from talos_tools import prepare as prepare_tools
 
 root = Path(__file__).resolve().parents[1]
 versions = dict(line.split("=", 1) for line in (root / "versions.env").read_text().splitlines() if line and not line.startswith("#"))
@@ -34,6 +35,7 @@ elif kind == "talos":
     dockerfile.write_text(dockerfile.read_text().replace(
         "org.opencontainers.image.source=https://github.com/siderolabs/talos",
         "org.opencontainers.image.source=https://github.com/musicderp/talos-ceph"))
+    prepare_tools(source)
 else:
     raise SystemExit("Usage: prepare.py kernel|talos SOURCE")
 print(f"Prepared {kind}: {source}")
