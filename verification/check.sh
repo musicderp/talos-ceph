@@ -30,7 +30,7 @@ grep -F 'kernel/net/ceph/libceph.ko' "rootfs/usr/lib/modules/$release/modules.bu
 test -n "$(find rootfs/usr/lib/firmware/i915 -type f -print -quit)"
 modprobe -d ./rootfs/usr -S "$release" --show-depends i915
 # Talos itself must look for modules under this kernel release, not the stock one.
-if ! grep -qaF "/usr/lib/modules/$release/modules.builtin" rootfs/usr/bin/init; then
+if ! grep -qaF "/usr/lib/modules/${release%-ceph1}/modules.builtin" rootfs/usr/bin/init; then
   echo "Talos does not look for kernel modules in /usr/lib/modules/$release" >&2
   exit 1
 fi
