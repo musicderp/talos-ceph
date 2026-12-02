@@ -17,7 +17,10 @@ CephFS (`CONFIG_CEPH_FS=y`) and libceph (`CONFIG_CEPH_LIB=y`) remain built into
 the kernel. Intel i915 is compiled and signed in the same kernel build. Its
 module is included in the initramfs with the standard Talos DRM dependencies
 and the matching upstream i915 firmware. Do not add the stock i915 extension:
-its module is signed by a different kernel-build key.
+its module is signed by a different kernel-build key. Because the kernel
+release is renamed to `-talos-ceph1`, the automation also points Talos's own
+kernel version constant at that release, so Talos finds
+`/usr/lib/modules/<release>` when it loads modules on demand.
 
 Talos releases up to v1.14.7 pin a `dis-vulncheck` tool version that depends on
 `github.com/ONSdigital/dp-mocking`, a Go module that has since been deleted, so

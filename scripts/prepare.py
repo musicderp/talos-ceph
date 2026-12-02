@@ -36,6 +36,11 @@ elif kind == "talos":
         "org.opencontainers.image.source=https://github.com/siderolabs/talos",
         "org.opencontainers.image.source=https://github.com/musicderp/talos-ceph"))
     prepare_tools(source)
+    # Talos resolves /usr/lib/modules/<release> from this constant, both for
+    # on-demand module loading and for its built-in module list.
+    replace_once(source / "pkg/machinery/constants/constants.go",
+                 f'DefaultKernelVersion = "{versions["KERNEL_VERSION"]}-talos"',
+                 f'DefaultKernelVersion = "{versions["KERNEL_RELEASE"]}"')
 else:
     raise SystemExit("Usage: prepare.py kernel|talos SOURCE")
 print(f"Prepared {kind}: {source}")

@@ -25,6 +25,11 @@ on:
 permissions:
   contents: write
   packages: write
+defaults:
+  run:
+    # An explicit shell makes GitHub add pipefail, so a failed check piped
+    # through tee fails its step instead of being masked by tee's exit status.
+    shell: bash
 jobs:
   verify:
     runs-on: ubuntu-24.04
