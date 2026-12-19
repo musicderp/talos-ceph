@@ -28,7 +28,11 @@ stays unloaded. `mei-gsc` cannot load without `mei-me`, which is why that
 module is included too. The pinned kernel configuration already builds all
 four as modules, so they are compiled and signed in the same kernel build as
 i915, and the automation adds them to the modules Talos ships in the
-initramfs. As with i915, do not add the stock `mei` extension. With these
+initramfs. `mei-gsc` declares each of its three device aliases twice in the kernel
+source, and Talos fails its build on any warning from `depmod`, so the
+automation makes Talos ignore exactly those three duplicate-alias warnings;
+any other `depmod` output still fails the build. As with i915, do not add the
+stock `mei` extension. With these
 modules present, Talos loads `mei_me` on any node that has an Intel Management
 Engine device, and `mei_gsc` and `mei_pxp` when i915 exposes a GSC device.
 
