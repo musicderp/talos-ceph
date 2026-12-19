@@ -115,7 +115,7 @@ jobs:
           {
             echo "Talos ${TALOS_VERSION} with Linux ${KERNEL_RELEASE}."
             echo
-            echo "CephFS and libceph are built in. The signed i915 module and firmware are included, with the Intel MEI modules (mei, mei-me, mei-gsc) signed in the same kernel build."
+            echo "CephFS and libceph are built in. The signed i915 module and firmware are included, with the Intel MEI modules (mei, mei-me, mei-gsc, mei_pxp) signed in the same kernel build."
             echo "Installer contents passed the attached automated verification."
             echo
             echo "Deploy using the digest in installer-image.txt. Load the archive with docker load -i installer-amd64.tar."

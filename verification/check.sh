@@ -16,6 +16,7 @@ grep -Fx CONFIG_DRM_I915=m ./kernel.config
 grep -Fx CONFIG_INTEL_MEI=m ./kernel.config
 grep -Fx CONFIG_INTEL_MEI_ME=m ./kernel.config
 grep -Fx CONFIG_INTEL_MEI_GSC=m ./kernel.config
+grep -Fx CONFIG_INTEL_MEI_PXP=m ./kernel.config
 grep -Fx CONFIG_MODULE_SIG_ALL=y ./kernel.config
 mkdir -p ./initramfs
 cd "$VERIFY_DIR/initramfs"
@@ -33,30 +34,33 @@ grep -F 'kernel/net/ceph/libceph.ko' "rootfs/usr/lib/modules/$release/modules.bu
 test -n "$(find rootfs/usr/lib/firmware/i915 -type f -print -quit)"
 modprobe -d ./rootfs/usr -S "$release" --show-depends i915
 # The MEI modules must come from the same kernel build as i915: built for this
-# release and signed with the same key. mei-gsc needs mei-me, which needs mei.
+# release and signed with the same key. mei-gsc needs mei-me, and mei-me and
+# mei_pxp need mei.
 i915_key=$(modinfo -F sig_key "$i915")
 test -n "$i915_key"
-for name in mei mei-me mei-gsc; do
-  module="rootfs/usr/lib/modules/$release/kernel/drivers/misc/mei/$name.ko"
+for path in mei.ko mei-me.ko mei-gsc.ko pxp/mei_pxp.ko; do
+  name=${path##*/}
+  module="rootfs/usr/lib/modules/$release/kernel/drivers/misc/mei/$path"
   if [ ! -s "$module" ]; then
-    echo "$name.ko is missing from the root filesystem" >&2
+    echo "$name is missing from the root filesystem" >&2
     exit 1
   fi
   if ! modinfo -F vermagic "$module" | grep -F "$release"; then
-    echo "$name.ko was not built for $release" >&2
+    echo "$name was not built for $release" >&2
     exit 1
   fi
   if [ -z "$(modinfo -F signer "$module")" ]; then
-    echo "$name.ko is not signed" >&2
+    echo "$name is not signed" >&2
     exit 1
   fi
   if [ "$(modinfo -F sig_key "$module")" != "$i915_key" ]; then
-    echo "$name.ko is not signed with the key that signed i915.ko" >&2
+    echo "$name is not signed with the key that signed i915.ko" >&2
     exit 1
   fi
 done
-echo "mei, mei-me and mei-gsc are signed with the same key as i915"
+echo "mei, mei-me, mei-gsc and mei_pxp are signed with the same key as i915"
 modprobe -d ./rootfs/usr -S "$release" --show-depends mei-gsc
+modprobe -d ./rootfs/usr -S "$release" --show-depends mei_pxp
 # Talos itself must look for modules under this kernel release, not the stock one.
 if ! grep -qaF "/usr/lib/modules/$release/modules.builtin" rootfs/usr/bin/init; then
   echo "Talos does not look for kernel modules in /usr/lib/modules/$release" >&2

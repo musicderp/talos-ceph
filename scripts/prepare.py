@@ -11,11 +11,13 @@ versions = dict(line.split("=", 1) for line in (root / "versions.env").read_text
 kind = sys.argv[1]
 source = Path(sys.argv[2])
 
-# Intel MEI modules shipped in the Talos root filesystem. mei-gsc.ko needs
-# symbols from mei-me.ko, and both need mei.ko, so the three go in together:
-# Talos fails its build when a packaged module has an unresolved symbol.
-MEI_MODULES = tuple(f"kernel/drivers/misc/mei/{name}.ko" for name in ("mei", "mei-me", "mei-gsc"))
-MEI_SETTINGS = ("CONFIG_INTEL_MEI=m", "CONFIG_INTEL_MEI_ME=m", "CONFIG_INTEL_MEI_GSC=m")
+# Intel MEI modules shipped in the Talos root filesystem, for HuC on Arc
+# A-series (DG2) cards: there i915 loads HuC through the card's GSC, which it
+# reaches through mei-gsc and mei_pxp. mei-gsc.ko needs symbols from mei-me.ko,
+# and all of them need mei.ko; Talos fails its build when a packaged module has
+# an unresolved symbol, so the dependencies go in with them.
+MEI_MODULES = tuple(f"kernel/drivers/misc/mei/{name}.ko" for name in ("mei", "mei-me", "mei-gsc", "pxp/mei_pxp"))
+MEI_SETTINGS = ("CONFIG_INTEL_MEI=m", "CONFIG_INTEL_MEI_ME=m", "CONFIG_INTEL_MEI_GSC=m", "CONFIG_INTEL_MEI_PXP=m")
 
 def replace_once(path, before, after):
     text = path.read_text()

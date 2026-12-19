@@ -19,15 +19,18 @@ module is included in the initramfs with the standard Talos DRM dependencies
 and the matching upstream i915 firmware. Do not add the stock i915 extension:
 its module is signed by a different kernel-build key.
 
-The Intel MEI modules `mei.ko`, `mei-me.ko` and `mei-gsc.ko` are included the
-same way: the pinned kernel configuration already builds them as modules, so
-they are compiled and signed in the same kernel build as i915, and the
-automation adds them to the modules Talos ships in the initramfs. `mei-gsc`
-is the driver for the GSC device inside Intel graphics hardware; it cannot
-load without `mei-me`, which is why that module is included too. As with
-i915, do not add the stock `mei` extension. With these modules present, Talos
-loads `mei_me` on any node that has an Intel Management Engine device, and
-`mei_gsc` when i915 exposes a GSC device.
+The Intel MEI modules `mei.ko`, `mei-me.ko`, `mei-gsc.ko` and `mei_pxp.ko` are
+included the same way, for HuC on Arc A-series (DG2) cards. On those cards
+i915 does not load the HuC firmware itself: the card's GSC loads it, and i915
+reaches the GSC through `mei-gsc` and `mei_pxp`. Without both, i915 logs
+`timed out waiting for MEI GSC` or `timed out waiting for MEI PXP` and HuC
+stays unloaded. `mei-gsc` cannot load without `mei-me`, which is why that
+module is included too. The pinned kernel configuration already builds all
+four as modules, so they are compiled and signed in the same kernel build as
+i915, and the automation adds them to the modules Talos ships in the
+initramfs. As with i915, do not add the stock `mei` extension. With these
+modules present, Talos loads `mei_me` on any node that has an Intel Management
+Engine device, and `mei_gsc` and `mei_pxp` when i915 exposes a GSC device.
 
 Because the kernel
 release is renamed to `-talos-ceph1`, the automation also points Talos's own
@@ -52,7 +55,7 @@ After a successful build, its final job extracts the installer's boot image
 and verifies its embedded kernel configuration, Ceph builtins, i915 module,
 firmware, module dependencies, and appended module signatures. It also checks
 that the MEI modules are built for the same kernel release and signed with the
-same key as i915, and that `mei-gsc` resolves its dependencies. It publishes a
+same key as i915, and that `mei-gsc` and `mei_pxp` resolve their dependencies. It publishes a
 GitHub release containing a Docker image archive, SHA256 checksums, image digest,
 kernel configuration, and verification report. Live boot and CephFS sharing
 validation are performed separately on the target cluster.
