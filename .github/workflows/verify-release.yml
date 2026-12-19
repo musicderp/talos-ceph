@@ -61,7 +61,7 @@ jobs:
           container=$(docker create "$image")
           docker cp "$container:/usr/install/amd64/vmlinuz.efi" verification/vmlinuz.efi
           docker rm "$container"
-      - name: Verify embedded kernel, Ceph, i915, firmware and signatures
+      - name: Verify embedded kernel, Ceph, i915, MEI, firmware and signatures
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends cpio squashfs-tools zstd kmod xz-utils bzip2 lz4
@@ -115,7 +115,7 @@ jobs:
           {
             echo "Talos ${TALOS_VERSION} with Linux ${KERNEL_RELEASE}."
             echo
-            echo "CephFS and libceph are built in. The signed i915 module and firmware are included."
+            echo "CephFS and libceph are built in. The signed i915 module and firmware are included, with the Intel MEI modules (mei, mei-me, mei-gsc) signed in the same kernel build."
             echo "Installer contents passed the attached automated verification."
             echo
             echo "Deploy using the digest in installer-image.txt. Load the archive with docker load -i installer-amd64.tar."

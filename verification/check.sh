@@ -13,6 +13,9 @@ bash ./extract-ikconfig ./linux > ./kernel.config
 grep -Fx CONFIG_CEPH_FS=y ./kernel.config
 grep -Fx CONFIG_CEPH_LIB=y ./kernel.config
 grep -Fx CONFIG_DRM_I915=m ./kernel.config
+grep -Fx CONFIG_INTEL_MEI=m ./kernel.config
+grep -Fx CONFIG_INTEL_MEI_ME=m ./kernel.config
+grep -Fx CONFIG_INTEL_MEI_GSC=m ./kernel.config
 grep -Fx CONFIG_MODULE_SIG_ALL=y ./kernel.config
 mkdir -p ./initramfs
 cd "$VERIFY_DIR/initramfs"
@@ -29,6 +32,31 @@ grep -F 'kernel/fs/ceph/ceph.ko' "rootfs/usr/lib/modules/$release/modules.builti
 grep -F 'kernel/net/ceph/libceph.ko' "rootfs/usr/lib/modules/$release/modules.builtin"
 test -n "$(find rootfs/usr/lib/firmware/i915 -type f -print -quit)"
 modprobe -d ./rootfs/usr -S "$release" --show-depends i915
+# The MEI modules must come from the same kernel build as i915: built for this
+# release and signed with the same key. mei-gsc needs mei-me, which needs mei.
+i915_key=$(modinfo -F sig_key "$i915")
+test -n "$i915_key"
+for name in mei mei-me mei-gsc; do
+  module="rootfs/usr/lib/modules/$release/kernel/drivers/misc/mei/$name.ko"
+  if [ ! -s "$module" ]; then
+    echo "$name.ko is missing from the root filesystem" >&2
+    exit 1
+  fi
+  if ! modinfo -F vermagic "$module" | grep -F "$release"; then
+    echo "$name.ko was not built for $release" >&2
+    exit 1
+  fi
+  if [ -z "$(modinfo -F signer "$module")" ]; then
+    echo "$name.ko is not signed" >&2
+    exit 1
+  fi
+  if [ "$(modinfo -F sig_key "$module")" != "$i915_key" ]; then
+    echo "$name.ko is not signed with the key that signed i915.ko" >&2
+    exit 1
+  fi
+done
+echo "mei, mei-me and mei-gsc are signed with the same key as i915"
+modprobe -d ./rootfs/usr -S "$release" --show-depends mei-gsc
 # Talos itself must look for modules under this kernel release, not the stock one.
 if ! grep -qaF "/usr/lib/modules/$release/modules.builtin" rootfs/usr/bin/init; then
   echo "Talos does not look for kernel modules in /usr/lib/modules/$release" >&2
