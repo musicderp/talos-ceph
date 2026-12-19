@@ -17,7 +17,22 @@ CephFS (`CONFIG_CEPH_FS=y`) and libceph (`CONFIG_CEPH_LIB=y`) remain built into
 the kernel. Intel i915 is compiled and signed in the same kernel build. Its
 module is included in the initramfs with the standard Talos DRM dependencies
 and the matching upstream i915 firmware. Do not add the stock i915 extension:
-its module is signed by a different kernel-build key. Because the kernel
+its module is signed by a different kernel-build key.
+
+The Intel MEI modules `mei.ko`, `mei-me.ko`, `mei-gsc.ko` and `mei_pxp.ko` are
+included the same way, for HuC on Arc A-series (DG2) cards. On those cards
+i915 does not load the HuC firmware itself: the card's GSC loads it, and i915
+reaches the GSC through `mei-gsc` and `mei_pxp`. Without both, i915 logs
+`timed out waiting for MEI GSC` or `timed out waiting for MEI PXP` and HuC
+stays unloaded. `mei-gsc` cannot load without `mei-me`, which is why that
+module is included too. The pinned kernel configuration already builds all
+four as modules, so they are compiled and signed in the same kernel build as
+i915, and the automation adds them to the modules Talos ships in the
+initramfs. As with i915, do not add the stock `mei` extension. With these
+modules present, Talos loads `mei_me` on any node that has an Intel Management
+Engine device, and `mei_gsc` and `mei_pxp` when i915 exposes a GSC device.
+
+Because the kernel
 release is renamed to `-talos-ceph1`, the automation also points Talos's own
 kernel version constant at that release, so Talos finds
 `/usr/lib/modules/<release>` when it loads modules on demand.
@@ -38,7 +53,9 @@ workstation, one node at a time, with Kubernetes and Ceph health checks.
 
 After a successful build, its final job extracts the installer's boot image
 and verifies its embedded kernel configuration, Ceph builtins, i915 module,
-firmware, module dependencies, and appended module signatures. It publishes a
+firmware, module dependencies, and appended module signatures. It also checks
+that the MEI modules are built for the same kernel release and signed with the
+same key as i915, and that `mei-gsc` and `mei_pxp` resolve their dependencies. It publishes a
 GitHub release containing a Docker image archive, SHA256 checksums, image digest,
 kernel configuration, and verification report. Live boot and CephFS sharing
 validation are performed separately on the target cluster.
@@ -83,7 +100,7 @@ maintenance release on an older branch cannot move the target backward.
 
 The updater resolves the Talos release to its exact commit, reads that commit's
 package pin, resolves the package commit, and derives its kernel version and
-checksum. It validates patch and i915 source compatibility before committing
+checksum. It validates patch, i915 and MEI source compatibility before committing
 `versions.env`. It then explicitly dispatches the build using `GITHUB_TOKEN`;
 GitHub does not trigger push workflows for commits made with that token.
 No personal token is required. Verification and release run as a job inside the
@@ -94,7 +111,8 @@ When the pins are unchanged, the tracker checks that a release exists for the
 current `IMAGE_TAG`. If none does and no build is queued or running, it starts a
 build, so a failed or unreleased pin is retried daily instead of being skipped.
 
-New images retain the Ceph fix, built-in CephFS/libceph, and matching signed i915.
+New images retain the Ceph fix, built-in CephFS/libceph, and matching signed i915
+and MEI modules.
 Every successful build on main ends with boot-image verification and a downloadable
 release. Only verified builds whose inputs still match main are promoted to
 `ghcr.io/musicderp/talos-ceph/installer:stable` and `:latest`. Each release also

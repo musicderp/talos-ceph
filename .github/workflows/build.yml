@@ -71,7 +71,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Fetch exact Talos source and include i915
+      - name: Fetch exact Talos source and include i915 and MEI
         run: |
           source versions.env
           git init work/talos
