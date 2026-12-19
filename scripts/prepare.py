@@ -19,6 +19,40 @@ source = Path(sys.argv[2])
 MEI_MODULES = tuple(f"kernel/drivers/misc/mei/{name}.ko" for name in ("mei", "mei-me", "mei-gsc", "pxp/mei_pxp"))
 MEI_SETTINGS = ("CONFIG_INTEL_MEI=m", "CONFIG_INTEL_MEI_ME=m", "CONFIG_INTEL_MEI_GSC=m", "CONFIG_INTEL_MEI_PXP=m")
 
+# Talos fails its build on any output from depmod. mei-gsc.ko declares each of
+# its three auxiliary-bus aliases twice in the kernel source (in its device
+# table and again with MODULE_ALIAS), and depmod warns about each duplicate.
+# The duplicates are harmless: both entries name the same module. Exactly these
+# warnings are dropped; any other depmod output still fails the build.
+DEPMOD_CHECK = "DEPMOD_OUTPUT=$(depmod -b /build/usr -F /staging/System.map --errsyms -w ${KERNEL_VERSION} 2>&1)\n"
+DEPMOD_ANCHOR = (
+    "xargs -a modules-amd64.txt -I {} install -D usr/lib/modules/${KERNEL_VERSION}/{} /build/usr/lib/modules/${KERNEL_VERSION}/{}\n"
+    "\n"
+    "# check if the output of the command is empty, as depmod doesn't fail and just prints a warning\n"
+    + DEPMOD_CHECK
+)
+DEPMOD_KNOWN_DUPLICATES = r"""
+# talos-ceph: mei-gsc.ko declares each of its auxiliary-bus aliases twice in the
+# kernel source, so depmod reports them as duplicates. Ignore exactly those
+# warnings; anything else is still a failure.
+DEPMOD_UNEXPECTED=""
+while IFS= read -r line; do
+    case "${line}" in
+        "") ;;
+        "depmod: WARNING: duplicate module alias:") ;;
+        "auxiliary:i915.mei_gsc mei_gsc") ;;
+        "auxiliary:i915.mei_gscfi mei_gsc") ;;
+        "auxiliary:xe.mei_gscfi mei_gsc") ;;
+        *) DEPMOD_UNEXPECTED="${DEPMOD_UNEXPECTED}${line}" ;;
+    esac
+done <<< "${DEPMOD_OUTPUT}"
+if [ -n "${DEPMOD_OUTPUT}" ] && [ -z "${DEPMOD_UNEXPECTED}" ]; then
+    echo "depmod reported only the known duplicate mei_gsc aliases, which are ignored:"
+    echo "${DEPMOD_OUTPUT}"
+    DEPMOD_OUTPUT=""
+fi
+"""
+
 def replace_once(path, before, after):
     text = path.read_text()
     if text.count(before) != 1:
@@ -40,6 +74,7 @@ elif kind == "talos":
     dockerfile = source / "Dockerfile"
     marker = "COPY --link --from=modules-amd64 /usr/lib/modules /rootfs/usr/lib/modules"
     replace_once(dockerfile, marker, marker + "\nCOPY --link --from=pkg-linux-firmware /usr/lib/firmware/i915 /rootfs/usr/lib/firmware/i915")
+    replace_once(dockerfile, DEPMOD_ANCHOR, DEPMOD_ANCHOR + DEPMOD_KNOWN_DUPLICATES)
     # Associate published images with this build repository, not the upstream repo.
     dockerfile.write_text(dockerfile.read_text().replace(
         "org.opencontainers.image.source=https://github.com/siderolabs/talos",
